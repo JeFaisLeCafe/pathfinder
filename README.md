@@ -1,7 +1,14 @@
-# TODO
+# Pathfinder
 
-- Button to stop the actual visualization (or the reset button should also stop it)
-- Ability to move start and beginning
-- Ability to change the speed of the rendering (instant, or different speed)
+Draw a maze and watch A*, Dijkstra, BFS and DFS look for the way out.
 
-Made by me
+**[Live version](https://pesoury.fr/pathfinder/)**
+
+The current version is a single file, `docs/index.html`: open it in a browser, there is nothing to install.
+
+- Walls, and mud that costs 5 instead of 1
+- Move the start and the finish, the path updates at once
+- Stop button and speed setting
+- The four algorithms compared on the same grid
+
+The original 2020 React version is still in `src/`.

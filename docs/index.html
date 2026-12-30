@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pathfinder</title>
+<meta name="description" content="Dessinez un labyrinthe et regardez quatre algorithmes chercher la sortie.">
+<meta name="theme-color" content="#232a4d">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600&family=Fredoka:wght@600&display=swap">
+<style>
+:root{--encre:#232a4d;--fond:#eef2fb;--bleu:#b5e3ff;--jaune:#ffc93c;--rouge:#ff4d5e;--vert:#12a594;--boue:#c9a27a}
+*{box-sizing:border-box;margin:0}
+body{background:var(--fond);color:var(--encre);font:400 17px/1.4 "Bricolage Grotesque",system-ui,sans-serif}
+header{background:var(--encre);color:#fff;padding:14px clamp(14px,3vw,32px) 18px;display:flex;flex-wrap:wrap;gap:6px 28px;align-items:baseline}
+header a{color:#fff;text-underline-offset:4px}
+h1{font:600 clamp(38px,6vw,60px)/1 Fredoka,sans-serif}
+header p{flex:1 1 300px}
+main{padding:18px clamp(14px,3vw,32px) 48px;max-width:1500px;margin:auto}
+.outils{display:flex;flex-wrap:wrap;gap:12px 22px;align-items:center;margin-bottom:14px}
+.groupe{display:flex;flex-wrap:wrap;gap:6px}
+button{font:600 16px/1 "Bricolage Grotesque",sans-serif;color:var(--encre);background:#fff;border:2px solid var(--encre);border-radius:9px;min-height:44px;padding:0 15px;cursor:pointer}
+button[aria-pressed=true]{background:var(--encre);color:#fff}
+button i{display:inline-block;width:13px;height:13px;margin-right:8px;vertical-align:-1px;border-radius:3px;box-shadow:0 0 0 1.5px currentColor}
+#go{background:var(--jaune);min-width:112px}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(--rouge);outline-offset:2px}
+label{display:flex;gap:10px;align-items:center}
+input[type=range]{accent-color:var(--encre);width:130px;height:44px}
+canvas{display:block;width:100%;touch-action:none;cursor:crosshair;border-radius:6px}
+#mot{min-height:1.4em;margin:12px 0 26px;font-size:19px}
+h2{font:600 28px/1.1 Fredoka,sans-serif;margin-bottom:12px}
+table{border-collapse:collapse;width:100%;max-width:880px}
+th,td{text-align:left;padding:11px 14px 11px 0;border-top:2px solid #cfd7ec;vertical-align:top}
+thead th{border:0;font-weight:400;padding-top:0}
+td.n{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600}
+tbody th{font-weight:600;white-space:nowrap}
+.barre{display:block;height:8px;background:var(--bleu);margin-top:6px;border-radius:2px;min-width:3px}
+.meilleur{background:var(--jaune);padding:2px 8px;border-radius:5px;margin-left:-8px}
+@media(max-width:700px){.cache{display:none}label{width:100%}input[type=range]{flex:1}td,th{padding-right:10px}}
+</style>
+</head>
+<body>
+<header><h1>Pathfinder</h1><p>Dessinez des murs et regardez quatre algorithmes chercher la sortie. Le départ et l'arrivée se déplacent.</p><a href="/">pesoury.fr</a></header>
+<main>
+<div class="outils">
+<div class="groupe" id="algos" role="group" aria-label="Algorithme"></div>
+<button id="go">Lancer</button>
+<label>Vitesse<input type="range" id="vit" min="1" max="100" value="55"></label>
+</div>
+<div class="outils">
+<div class="groupe" id="pinceaux" role="group" aria-label="Pinceau">
+<button data-p="1" aria-pressed="true"><i style="background:#232a4d"></i>Mur</button><button data-p="2" aria-pressed="false"><i style="background:#c9a27a"></i>Boue</button><button data-p="0" aria-pressed="false"><i style="background:#fff"></i>Gomme</button></div>
+<div class="groupe"><button id="laby">Labyrinthe</button><button id="marais">Marécage</button><button id="vide">Tout effacer</button></div>
+</div>
+<canvas id="g" role="img" aria-label="Grille avec un départ, une arrivée, des murs et de la boue"></canvas>
+<p id="mot" role="status"></p>
+<h2>Les quatre sur votre grille</h2>
+<table><thead><tr><th>Algorithme</th><th>Cases explorées</th><th>Coût du trajet</th><th class="cache">Sa méthode</th></tr></thead><tbody id="tab"></tbody></table>
+</main>
+<script>
+{
+const $=i=>document.getElementById(i),cv=$("g"),c=cv.getContext("2d"),BOUE=5;
+const ALGOS={astar:["A*","Vise l'arrivée : il explore d'abord les cases qui semblent en rapprocher."],dijkstra:["Dijkstra","Avance par coût croissant, dans toutes les directions. Il trouve toujours le trajet le moins cher."],bfs:["Largeur (BFS)","Avance en cercles, case par case. Il ne voit pas que la boue ralentit."],dfs:["Profondeur (DFS)","Fonce tout droit et revient en arrière quand il est bloqué. Le trajet est rarement bon."]};
+let W=0,H=0,p=0,T=[],dep=0,arr=0,algo="astar",pinceau=1,res=null,etape=0,marche=0,prise=null;
+const voisins=i=>{const x=i%W,o=[];if(i>=W)o.push(i-W);if(x<W-1)o.push(i+1);if(i<W*(H-1))o.push(i+W);if(x)o.push(i-1);return o.filter(n=>T[n]!=1)};
+const cout=i=>T[i]==2?BOUE:1;
+const h=i=>Math.abs(i%W-arr%W)+Math.abs((i/W|0)-(arr/W|0));
+// Tas binaire : sort la case au plus petit score, puis la plus proche de l'arrivée
+class Tas{constructor(){this.a=[]}
+ av(x,y){return x[0]<y[0]||(x[0]==y[0]&&x[1]<y[1])}
+ push(e){const a=this.a;let i=a.push(e)-1;while(i){const q=i-1>>1;if(!this.av(a[i],a[q]))break;[a[i],a[q]]=[a[q],a[i]];i=q}}
+ pop(){const a=this.a,r=a[0],e=a.pop();if(a.length){a[0]=e;let i=0;for(;;){let m=i;for(const q of[2*i+1,2*i+2])if(q<a.length&&this.av(a[q],a[m]))m=q;if(m==i)break;[a[i],a[m]]=[a[m],a[i]];i=m}}return r}}
+function cherche(nom){
+ const avant=new Map([[dep,-1]]),vus=[],fait=new Set();
+ if(nom=="bfs"||nom=="dfs"){const f=[[dep,-1]];
+  while(f.length){const [i,d]=nom=="bfs"?f.shift():f.pop();if(fait.has(i))continue;fait.add(i);if(nom=="dfs")avant.set(i,d);vus.push(i);if(i==arr)break;
+   for(const n of nom=="dfs"?voisins(i).reverse():voisins(i))if(!fait.has(n)){if(nom=="bfs"){if(avant.has(n))continue;avant.set(n,i)}f.push([n,i])}}
+ }else{const g=new Map([[dep,0]]),t=new Tas(),e=i=>nom=="astar"?h(i):0;t.push([e(dep),e(dep),dep]);
+  while(t.a.length){const i=t.pop()[2];if(fait.has(i))continue;fait.add(i);vus.push(i);if(i==arr)break;
+   for(const n of voisins(i)){const k=g.get(i)+cout(n);if(k<(g.get(n)??1/0)){g.set(n,k);avant.set(n,i);t.push([k+e(n),e(n),n])}}}}
+ const ch=[];if(fait.has(arr))for(let i=arr;i>=0;i=avant.get(i))ch.unshift(i);
+ return{vus,ch,cout:ch.slice(1).reduce((a,i)=>a+cout(i),0)}}
+function trace(){
+ const d=Math.min(2,devicePixelRatio||1);c.setTransform(d,0,0,d,0,0);c.fillStyle="#cfd9ee";c.fillRect(0,0,W*p,H*p);
+ const cell=(i,f,m=0)=>{c.fillStyle=f;c.fillRect(i%W*p+.75+m,(i/W|0)*p+.75+m,p-1.5-2*m,p-1.5-2*m)};
+ T.forEach((t,i)=>cell(i,t==1?"#232a4d":t==2?"#c9a27a":"#fff"));
+ if(res){const n=Math.min(etape,res.vus.length);for(let k=0;k<n;k++){const i=res.vus[k];cell(i,T[i]==2?"#a9b6b4":marche&&n-k<12?"#6cc4f7":"#b5e3ff")}
+  const m=Math.max(0,etape-res.vus.length);c.strokeStyle="#ffc93c";c.lineWidth=p*.46;c.lineJoin=c.lineCap="round";c.beginPath();res.ch.slice(0,m).forEach(i=>c.lineTo((i%W+.5)*p,((i/W|0)+.5)*p));c.stroke()}
+ for(const[i,f]of[[dep,"#12a594"],[arr,"#ff4d5e"]]){cell(i,f);c.fillStyle="#fff";const x=(i%W+.5)*p,y=((i/W|0)+.5)*p;c.beginPath();if(i==dep){c.moveTo(x-p*.17,y-p*.23);c.lineTo(x+p*.25,y);c.lineTo(x-p*.17,y+p*.23)}else c.arc(x,y,p*.18,0,7);c.fill()}}
+function tableau(){
+ const r=Object.keys(ALGOS).map(k=>[k,cherche(k)]),mv=Math.max(...r.map(x=>x[1].vus.length)),ok=r[0][1].ch.length,mc=Math.min(...r.map(x=>x[1].cout)),me=Math.min(...r.filter(x=>x[1].cout==mc).map(x=>x[1].vus.length));
+ $("tab").innerHTML=r.map(([k,x])=>`<tr><th scope="row">${ALGOS[k][0]}</th><td class="n">${ok&&x.cout==mc&&x.vus.length==me?`<span class="meilleur">${x.vus.length}</span>`:x.vus.length}<span class="barre" style="width:${x.vus.length/mv*100}%"></span></td><td class="n">${ok?x.cout==mc?`<span class="meilleur">${x.cout}</span>`:x.cout:"bloqué"}</td><td class="cache">${ALGOS[k][1]}</td></tr>`).join("")}
+function dit(){if(!res){$("mot").textContent="Prêt. Une case normale coûte 1, une case de boue coûte "+BOUE+".";return}
+ $("mot").textContent=res.ch.length?`${ALGOS[algo][0]} a exploré ${res.vus.length} cases. Son trajet coûte ${res.cout}.`:`${ALGOS[algo][0]} a exploré ${res.vus.length} cases sans trouver de passage. Effacez un mur.`}
+const stop=()=>{cancelAnimationFrame(marche);marche=0;$("go").textContent="Lancer"};
+function lance(){
+ stop();res=cherche(algo);const fin=res.vus.length+res.ch.length;etape=0;
+ if(matchMedia("(prefers-reduced-motion:reduce)").matches){etape=fin;dit();trace();return}
+ $("go").textContent="Arrêter";$("mot").textContent=ALGOS[algo][0]+" cherche…";let av=performance.now(),e=0;
+ const pas=t=>{const v=+$("vit").value,r=v>=100?1e9:8*Math.pow(1.065,v);e+=(t-av)/1000*(etape>res.vus.length?Math.min(r,90):r);av=t;etape=Math.min(fin,Math.max(etape,Math.floor(e)));
+  if(etape>=fin){stop();dit();trace()}else{trace();marche=requestAnimationFrame(pas)}};marche=requestAnimationFrame(pas)}
+// Après un changement de la grille, un trajet déjà affiché se met à jour tout de suite
+function change(){if(marche)stop();if(res){res=cherche(algo);etape=1e9;dit()}tableau();trace()}
+function efface(){stop();res=null;T=Array(W*H).fill(0);dit()}
+function labyrinthe(){efface();T.fill(1);const vu=(x,y)=>T[y*W+x]!=1,pile=[[1,1]];T[W+1]=0;
+ while(pile.length){const[x,y]=pile[pile.length-1],o=[[2,0],[-2,0],[0,2],[0,-2]].filter(([a,b])=>x+a>0&&x+a<W-1&&y+b>0&&y+b<H-1&&!vu(x+a,y+b));if(!o.length){pile.pop();continue}
+  const[a,b]=o[Math.random()*o.length|0];T[(y+b/2)*W+x+a/2]=0;T[(y+b)*W+x+a]=0;pile.push([x+a,y+b])}
+ // Quelques brèches, pour qu'il y ait plusieurs trajets possibles
+ for(let k=0;k<W*H/28;k++){const x=1+Math.random()*(W-2)|0,y=1+Math.random()*(H-2)|0;if((x+y)%2)T[y*W+x]=Math.random()<.3?2:0}
+ dep=W+1;arr=(H-2)*W+W-2;change()}
+function marecage(){efface();const n=[...Array(7)].map(()=>[Math.random()*W,Math.random()*H,2+Math.random()*3.5]);T=T.map((_,i)=>{const x=i%W,y=i/W|0;return n.some(([a,b,r])=>Math.hypot(x-a,y-b)<r)?2:Math.random()<.16?1:0});T[dep]=T[arr]=0;change()}
+function taille(){const w=cv.parentNode.clientWidth-parseFloat(getComputedStyle(cv.parentNode).paddingLeft)*2,cible=w<600?19:27;let nw=Math.floor(w/cible);nw-=1-nw%2;let nh=Math.max(13,Math.min(25,Math.floor(innerHeight*(w<600?.5:.56)/(w/nw))));nh-=1-nh%2;
+ const d=Math.min(2,devicePixelRatio||1);p=w/nw;const neuf=nw!=W||(nh!=H&&w>=600);if(neuf){W=nw;H=nh}cv.width=w*d;cv.height=H*p*d;cv.style.height=H*p+"px";
+ if(neuf){labyrinthe();if(!taille.fait){taille.fait=1;lance()}}else trace()}
+const ou=e=>{const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)/p|0,y=(e.clientY-r.top)/p|0;return x<0||y<0||x>=W||y>=H||e.clientX<r.left||e.clientY<r.top?-1:y*W+x};
+let der=-1;const peint=i=>{if(i<0||i==der)return;
+ if(prise=="dep"||prise=="arr"){if(i==dep||i==arr||T[i]==1)return;prise=="dep"?dep=i:arr=i}
+ else{const a=der<0?i:der,n=Math.max(Math.abs(i%W-a%W),Math.abs((i/W|0)-(a/W|0)),1);for(let k=0;k<=n;k++){const q=Math.round((a/W|0)+((i/W|0)-(a/W|0))*k/n)*W+Math.round(a%W+(i%W-a%W)*k/n);if(q!=dep&&q!=arr)T[q]=prise}}
+ der=i;change()};
+cv.onpointerdown=e=>{const i=ou(e);if(i<0)return;cv.setPointerCapture(e.pointerId);der=-1;prise=i==dep?"dep":i==arr?"arr":T[i]==pinceau?0:pinceau;if(prise!="dep"&&prise!="arr")peint(i)};
+cv.onpointermove=e=>{const i=ou(e);if(prise!==null)peint(i);else cv.style.cursor=i==dep||i==arr?"grab":"crosshair"};
+cv.onpointerup=cv.onpointercancel=()=>{prise=null;der=-1};
+$("algos").innerHTML=Object.entries(ALGOS).map(([k,[n]])=>`<button data-a="${k}" aria-pressed="${k==algo}">${n}</button>`).join("");
+const choix=(box,f)=>box.onclick=e=>{const b=e.target.closest("button");if(!b)return;[...box.children].forEach(x=>x.setAttribute("aria-pressed",x==b));f(b.dataset)};
+choix($("algos"),d=>{algo=d.a;lance()});choix($("pinceaux"),d=>pinceau=+d.p);
+$("go").onclick=()=>marche?(stop(),$("mot").textContent="Arrêté."):lance();
+$("laby").onclick=()=>{labyrinthe();lance()};$("marais").onclick=()=>{marecage();lance()};$("vide").onclick=()=>{efface();change()};
+let large=0;addEventListener("resize",()=>{if(innerWidth!=large){large=innerWidth;taille()}});large=innerWidth;taille();
+window.__pf={cherche,etat:()=>({W,H,T,dep,arr,res,marche}),pose:(t,w,h2,d,a)=>{T=t;W=w;H=h2;dep=d;arr=a}};
+}
+</script>
+</body>
+</html>
