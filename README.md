@@ -12,3 +12,5 @@ The current version is a single file, `docs/index.html`: open it in a browser, t
 - The four algorithms compared on the same grid
 
 The original 2020 React version is still in `src/`.
+
+Every push to `master` puts `docs/` online with Vercel.
