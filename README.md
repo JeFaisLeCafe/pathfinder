@@ -2,7 +2,7 @@
 
 Draw a maze and watch A*, Dijkstra, BFS and DFS look for the way out.
 
-**[Live version](https://pesoury.fr/pathfinder/)**
+**[Live version](https://pathfinder.pesoury.fr/)**
 
 The current version is a single file, `docs/index.html`: open it in a browser, there is nothing to install.
 
